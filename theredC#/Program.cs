@@ -12,29 +12,37 @@ namespace Lab1
         private long _count = 0;
         private volatile bool _isRunning = true;
         private static readonly object _consoleLock = new object();
+        // Додаємо посилання на лічильник
+        private readonly CountdownEvent _countdown;
 
-        public Summator(int id, int step)
+        public Summator(int id, int step, CountdownEvent countdown)
         {
             _id = id;
             _step = step;
+            _countdown = countdown;
         }
 
-        public void Stop()
-        {
-            _isRunning = false;
-        }
+        public void Stop() => _isRunning = false;
 
         public void Run()
         {
-            while (_isRunning)
+            try
             {
-                _sum += _step; 
-                _count++;      
-            }
+                while (_isRunning)
+                {
+                    _sum += _step;
+                    _count++;
+                }
 
-            lock (_consoleLock)
+                lock (_consoleLock)
+                {
+                    Console.WriteLine($"[Потік №{_id}] Сума: {_sum} | Крок: {_step} | Кількість доданків: {_count}");
+                }
+            }
+            finally
             {
-                Console.WriteLine($"[Потік №{_id}] Сума: {_sum} | Крок: {_step} | Кількість доданків: {_count} | Час: зупинено");
+                // ЗАМІСТЬ Join: Потік сам каже "Я закінчив", зменшуючи лічильник
+                _countdown.Signal();
             }
         }
     }
@@ -43,46 +51,41 @@ namespace Lab1
     {
         static void Main(string[] args)
         {
-            while (true) 
+            while (true)
             {
                 Console.WriteLine("\n=== Новий розрахунок ===");
+                Console.Write("Вкажіть крок: ");
+                if (!int.TryParse(Console.ReadLine(), out int step) || step <= 0) break;
 
-                Console.Write("Вкажіть крок послідовності (ціле число > 0): ");
-                string stepInput = Console.ReadLine();
-                if (!int.TryParse(stepInput, out int step) || step <= 0) break;
-
-                Console.WriteLine("Вкажіть час роботи для кожного потоку в секундах (через пробіл):");
+                Console.WriteLine("Вкажіть час роботи (через пробіл):");
                 string input = Console.ReadLine();
                 if (string.IsNullOrWhiteSpace(input)) continue;
 
                 string[] timeValues = input.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
-                List<Thread> threads = new List<Thread>();
-                int numThreads = timeValues.Length;
-
-                for (int i = 0; i < numThreads; i++)
+                // Створюємо лічильник на кількість введених значень часу
+                using (CountdownEvent countdown = new CountdownEvent(timeValues.Length))
                 {
-                    if (double.TryParse(timeValues[i], out double seconds))
+                    for (int i = 0; i < timeValues.Length; i++)
                     {
-                        int id = i + 1;
-                        Summator worker = new Summator(id, step);
-
-                       
-                        Thread t = new Thread(worker.Run);
-                        threads.Add(t);
-                        t.Start();
-
-                      
-                        StartControlTimer(worker, seconds);
+                        if (double.TryParse(timeValues[i], out double seconds))
+                        {
+                            Summator worker = new Summator(i + 1, step, countdown);
+                            new Thread(worker.Run).Start();
+                            StartControlTimer(worker, seconds);
+                        }
+                        else
+                        {
+                            // Якщо парсинг не вдався, зменшуємо лічильник вручну
+                            countdown.Signal();
+                        }
                     }
-                }
-              
-                foreach (var t in threads)
-                {
-                    t.Join();
+
+                    // ЗАМІСТЬ Join у циклі: чекаємо сигналу від усіх
+                    countdown.Wait();
                 }
 
-                Console.WriteLine("\n[OK] Усі потоки завершили обчислення. Очікування наступного вводу...");
+                Console.WriteLine("\n[OK] Усі завершили. Очікування наступного вводу...");
             }
         }
 
@@ -92,8 +95,8 @@ namespace Lab1
             {
                 Thread.Sleep(TimeSpan.FromSeconds(seconds));
                 worker.Stop();
-            });
-            timer.IsBackground = true;
+            })
+            { IsBackground = true };
             timer.Start();
         }
     }

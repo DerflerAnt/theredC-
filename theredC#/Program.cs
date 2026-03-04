@@ -12,7 +12,6 @@ namespace Lab1
         private long _count = 0;
         private volatile bool _isRunning = true;
         private static readonly object _consoleLock = new object();
-        // Додаємо посилання на лічильник
         private readonly CountdownEvent _countdown;
 
         public Summator(int id, int step, CountdownEvent countdown)
@@ -41,7 +40,6 @@ namespace Lab1
             }
             finally
             {
-                // ЗАМІСТЬ Join: Потік сам каже "Я закінчив", зменшуючи лічильник
                 _countdown.Signal();
             }
         }
@@ -63,7 +61,6 @@ namespace Lab1
 
                 string[] timeValues = input.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
-                // Створюємо лічильник на кількість введених значень часу
                 using (CountdownEvent countdown = new CountdownEvent(timeValues.Length))
                 {
                     for (int i = 0; i < timeValues.Length; i++)
@@ -76,12 +73,10 @@ namespace Lab1
                         }
                         else
                         {
-                            // Якщо парсинг не вдався, зменшуємо лічильник вручну
                             countdown.Signal();
                         }
                     }
 
-                    // ЗАМІСТЬ Join у циклі: чекаємо сигналу від усіх
                     countdown.Wait();
                 }
 
